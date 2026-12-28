@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>接星星 · 星夜游乐场</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#14133e;color:#fff;font:16px system-ui,"Microsoft YaHei",sans-serif;user-select:none;overflow:hidden}
+main,canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+header,footer,section{position:absolute;left:50%;transform:translateX(-50%);text-align:center;width:100%;pointer-events:none}
+header{top:max(16px,env(safe-area-inset-top));display:flex;justify-content:space-between;align-items:center;max-width:760px;padding:0 5%;font-weight:700;white-space:nowrap}
+strong{color:#ffe084;font-size:22px}#hearts{color:#ff849c;letter-spacing:3px;font-size:22px}
+section{top:42%;transform:translate(-50%,-50%)}h1{font-size:clamp(48px,min(17vw,11vh),94px);letter-spacing:.06em;margin:0;color:#fff4bf;text-shadow:0 5px #f79d58,0 9px #412868,0 0 40px #ffac6080;font-weight:1000}
+p{line-height:1.85;margin:3vh 0;color:#fff;font-weight:600;text-shadow:0 2px 5px #32265c}
+button{border:none;cursor:pointer;pointer-events:auto;font:inherit;font-weight:800;color:#382358;background:linear-gradient(#ffe688,#ffbc54);border-radius:40px;padding:15px 55px;font-size:21px;box-shadow:0 6px #d87a46,0 12px 26px #22104466;touch-action:manipulation}
+button:hover{filter:brightness(1.08)}button:active{transform:translateY(3px)}
+#pause{padding:0;width:44px;height:44px;background:#ffffff20;color:white;box-shadow:none}
+footer{bottom:max(12px,env(safe-area-inset-bottom));font-size:14px;color:#e6defa}
+@media(max-height:500px){h1{font-size:36px}p{margin:10px;line-height:1.4}section{top:43%}button{padding:8px 34px}header{top:6px}footer{bottom:3px}}
+</style>
+<main><canvas></canvas>
+<header><span>得分　<strong id="score">0</strong></span><span>最高　<b id="best">0</b></span><span id="hearts">♥♥♥</span><button id="pause" hidden aria-label="暂停">Ⅱ</button></header>
+<section><h1>接星星</h1><p>接住金星，拿到 10 分<br>漏接或碰到炸弹，失去一颗心</p><button id="go">开始游戏</button></section>
+<footer></footer></main>
+<script>
+const $=s=>document.querySelector(s),c=$('canvas'),g=c.getContext('2d'),go=$('#go'),pause=$('#pause')
+let w,h,k,x,y,tx,span,mode='ready',points=0,record=0,hp=3,t=0,next=0,drops=[],sparks=[],keys=new Set(),last=performance.now()
+try{record=Number(localStorage.starBasketBest)||0}catch{}
+function hud(){
+ $('#score').textContent=points;$('#best').textContent=record;$('#hearts').textContent='♥'.repeat(hp)+'♡'.repeat(3-hp)
+}
+function resize(){
+ let d=Math.min(devicePixelRatio,2);w=c.clientWidth;h=c.clientHeight;c.width=w*d;c.height=h*d;g.setTransform(d,0,0,d,0,0)
+ k=Math.min(w/390,h/640,1.3);span=Math.min(w/2,315*k);x=tx=w/2;y=h-96*k
+ $('footer').textContent=matchMedia('(pointer:coarse)').matches?'左右滑动，控制篮子':'移动鼠标或按 ← → 控制篮子　·　空格暂停'
+ if(mode==='play')stop()
+}
+function screen(m,title,btn){
+ mode=m;pause.hidden=m!=='play';$('section').hidden=m==='play';$('h1').textContent=title;go.textContent=btn
+ $('p').innerHTML=m==='over'?'本局得分 '+points+'　·　最高分 '+record+'<br>再试一次，看看能接住多少颗！':'接住金星，拿到 10 分<br>漏接或碰到炸弹，失去一颗心'
+}
+function start(){
+ if(mode!=='pause'){t=next=points=0;hp=3;drops=[];sparks=[];x=tx=w/2;hud()}
+ screen('play','','');last=performance.now()
+}
+function stop(){keys.clear();if(mode==='play')screen('pause','已暂停','继续游戏')}
+go.onclick=start;pause.onclick=stop;onblur=stop;document.onvisibilitychange=()=>{if(document.hidden)stop()}
+onkeydown=e=>{
+ if(['Space','ArrowLeft','ArrowRight'].includes(e.code))e.preventDefault()
+ if(e.code==='Space'&&!e.repeat)mode==='play'?stop():start()
+ if(e.code==='Escape')stop()
+ keys.add(e.code)
+}
+onkeyup=e=>keys.delete(e.code)
+c.onpointerdown=c.onpointermove=e=>{if(mode==='play')tx=e.clientX}
+function oval(a,b,r,s,color){g.fillStyle=color;g.beginPath();g.ellipse(a,b,r,s,0,0,7);g.fill()}
+function box(a,b,r,s,bend,color){g.fillStyle=color;g.beginPath();g.roundRect(a,b,r,s,bend);g.fill()}
+function star(a,b,r,angle){
+ g.save();g.translate(a,b);g.rotate(angle);g.beginPath()
+ for(let i=0;i<10;i++){let z=i*Math.PI/5,l=i%2?r*.54:r;g.lineTo(Math.sin(z)*l,-Math.cos(z)*l)}
+ g.closePath();g.lineJoin='round';g.lineWidth=r*.19;g.strokeStyle='#ffac48';g.shadowColor='#ffc95a';g.shadowBlur=r*.9;g.stroke();g.shadowBlur=0;g.fillStyle='#ffe67e';g.fill();oval(-r*.22,-r*.2,r*.16,r*.09,'#fffbd6');g.restore()
+}
+function basket(){
+ g.save();g.translate(x,y);g.scale(k,k)
+ g.strokeStyle='#42c8bc';g.lineWidth=6;g.beginPath();g.arc(0,5,30,Math.PI,Math.PI*2);g.stroke()
+ box(-39,0,78,40,15,'#39b7b6');box(-39,0,78,35,14,'#86f3d9');box(-45,-5,90,11,6,'#c3ffe9')
+ for(let i of [-1,1]){oval(i*13,17,3,4,'#262447');oval(i*21,23,5,2.5,'#ff9db0')}
+ g.lineWidth=2;g.strokeStyle='#262447';g.beginPath();g.arc(0,19,5,0,Math.PI);g.stroke();g.restore()
+}
+function step(dt){
+ t+=dt;next-=dt
+ let dir=Number(keys.has('ArrowRight'))-Number(keys.has('ArrowLeft'))
+ if(dir)tx=x+dir*470*k*dt
+ x=Math.max(w/2-span+43*k,Math.min(w/2+span-43*k,x+Math.max(-740*k*dt,Math.min(740*k*dt,tx-x))))
+ if(next<=0){drops.push({u:Math.random()*2-1,v:0,bomb:t>3&&Math.random()<.25});next=Math.max(.48,.98-t*.011)}
+ for(let i=drops.length-1;i>=0;i--){
+ let d=drops[i];d.v+=dt*Math.min(.85,.32+t*.008)
+ let a=w/2+d.u*(span-30*k),b=d.v*y,hit=b>=y-13*k&&b<=y+17*k&&Math.abs(x-a)<51*k
+ if(hit||b>y+40*k){
+ drops.splice(i,1)
+ if(hit!==d.bomb){
+ if(hit){points+=10;if(points>record){record=points;try{localStorage.starBasketBest=record}catch{}}}
+ }else hp--
+ if(hit||!d.bomb)for(let j=0;j<14;j++)sparks.push({a,b,vx:Math.random()*220-110,vy:-Math.random()*230,life:.45,color:hit&&!d.bomb?'#ffdf72':'#ff748d'})
+ hud();if(!hp){screen('over','游戏结束','再玩一局');break}
+ }
+ }
+ for(let p of sparks){p.a+=p.vx*dt;p.b+=p.vy*dt;p.vy+=dt*430;p.life-=dt}
+ sparks=sparks.filter(p=>p.life>0)
+}
+function frame(now){
+ let dt=Math.min(.04,(now-last)/1000);last=now;if(mode==='play')step(dt)
+ let z=now*.001,bg=g.createLinearGradient(0,0,0,h);['#101334','#292265','#6645a0','#e894b0'].forEach((v,i)=>bg.addColorStop(i/3,v));g.fillStyle=bg;g.fillRect(0,0,w,h)
+ for(let i=1;i<190;i++){let a=w*((i*.61803)%1),b=h*((i*i*.3741)%1),r=(1+Math.sin(z+i)*.45)*(i%4+1)*.43;oval(a,b,r,r,'#fffa');if(i%12===0){oval(a,b,1,6,'#fff9');oval(a,b,5,1,'#fff9')}}
+ if(mode==='ready'){
+ g.save();g.translate(w*.81,h*.18);g.scale(k,k);g.beginPath();g.arc(0,0,32,-.2,4.55);g.bezierCurveTo(-19,0,8,16,31,-6);g.fillStyle='#fff1bd';g.shadowBlur=35;g.shadowColor='#ffda82';g.fill();g.restore()
+ for(let [u,v,r] of [[.13,.24,20],[.86,.65,23],[.22,.72,13],[.68,.09,10]])star(w*u,h*v+5*Math.sin(z+u*8),r*k,.3*Math.sin(z+v))
+ }
+ for(let j=0;j<3;j++){
+ g.fillStyle=['#604384','#40346d','#211e49'][j];g.beginPath();g.moveTo(0,h)
+ for(let i=0;i<=w+5;i+=5)g.lineTo(i,h*(.78+j*.065)+k*(22*Math.sin(i/85+j*2)+17*Math.cos(i/159+j)+34*Math.exp(-Math.pow((i-w/2)/150,2))))
+ g.lineTo(w,h);g.fill()
+ }
+ for(let d of drops){
+ let a=w/2+d.u*(span-30*k),b=d.v*y
+ if(!d.bomb)star(a,b,17*k,.35*Math.sin(t*4))
+ else{g.save();g.translate(a,b);g.scale(k,k);box(-3,-21,7,12,3,'#ff945e');oval(0,-23,4,4,'#ffed75');oval(0,0,16,16,'#ff627e');oval(0,0,12,12,'#391d43');g.fillStyle='white';g.font='bold 18px sans-serif';g.fillText('×',-5,6);g.restore()}
+ }
+ basket();for(let p of sparks)oval(p.a,p.b,p.life*6,p.life*6,p.color)
+ requestAnimationFrame(frame)
+}
+onresize=resize;resize();hud();requestAnimationFrame(frame)
+</script></html>
